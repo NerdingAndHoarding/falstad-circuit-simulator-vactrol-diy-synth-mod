@@ -1,56 +1,35 @@
-const { ipcRenderer } = require('electron');
-const fs = require('fs');
+/*
+ * Desktop wrapper modifications Copyright (C) 2026 Nerding and Hoarding.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
-var lastSavedFilePath = null;
+'use strict';
 
-window.showSaveDialog = function (defaultPath) { return ipcRenderer.invoke('show-save-dialog', defaultPath); }
+const { contextBridge, ipcRenderer } = require('electron');
 
-window.saveFile = function (file, data, encoding) {
-  var path;
-  if (!file)
-    path = lastSavedFilePath;
-  else {
-    path = file.filePath.toString();
-    lastSavedFilePath = path;
-  }
-  fs.writeFile(path, data, { encoding: encoding || 'utf8' }, function (err) { if (err) window.alert(err); });
-}
+let lastSavedFilePath = null;
+const startupCircuit = ipcRenderer.sendSync('get-start-circuit');
 
-window.openFile = function (callback) {
-  ipcRenderer.invoke('show-open-dialog').then(function(result) {
-    if (!result || result.canceled || result.filePaths.length == 0) return;
-    var fileName = result.filePaths[0];
-    fs.readFile(fileName, 'utf-8', function (err, data) {
-      if (err) { window.alert(err); return; }
-      lastSavedFilePath = fileName;
-      var shortName = fileName.substring(fileName.lastIndexOf('/')+1);
-      shortName = shortName.substring(shortName.lastIndexOf("\\")+1);
-      callback(data, shortName);
-    });
-  });
-}
+contextBridge.exposeInMainWorld('startCircuitText', startupCircuit ? startupCircuit.text : null);
+contextBridge.exposeInMainWorld('startCircuitFileName', startupCircuit ? startupCircuit.name : null);
+if (startupCircuit) lastSavedFilePath = startupCircuit.filePath;
 
-window.toggleDevTools = function () {
-  ipcRenderer.send('toggle-dev-tools');
-}
+contextBridge.exposeInMainWorld('showSaveDialog', (defaultPath) =>
+  ipcRenderer.invoke('show-save-dialog', defaultPath));
 
-window.newWindow = function () {
-  ipcRenderer.send('new-window');
-}
+contextBridge.exposeInMainWorld('saveFile', (file, data, encoding) => {
+  if (file && file.filePath) lastSavedFilePath = String(file.filePath);
+  return ipcRenderer.invoke('save-file', lastSavedFilePath, data, encoding)
+    .catch((error) => window.alert(error.message));
+});
 
-// File to open is passed as ?openFile=... URL param by main.js
-// (from open-file event on Mac, or argv[1] on Windows/Linux)
-const urlParams = new URLSearchParams(window.location.search);
-const fileToOpen = urlParams.get('openFile');
-if (fileToOpen) {
-  var arg1 = fileToOpen;
-  var shortName = arg1.substring(arg1.lastIndexOf('/')+1);
-  shortName = shortName.substring(shortName.lastIndexOf("\\")+1);
-  window.startCircuitFileName = shortName;
-  try {
-    window.startCircuitText = fs.readFileSync(fileToOpen, 'utf-8');
-    lastSavedFilePath = arg1;
-  } catch(err) {
-    window.alert(err);
-  }
-}
+contextBridge.exposeInMainWorld('openFile', (callback) => {
+  ipcRenderer.invoke('open-file').then((result) => {
+    if (!result) return;
+    lastSavedFilePath = result.filePath;
+    callback(result.text, result.name);
+  }).catch((error) => window.alert(error.message));
+});
+
+contextBridge.exposeInMainWorld('toggleDevTools', () => ipcRenderer.send('toggle-dev-tools'));
+contextBridge.exposeInMainWorld('newWindow', () => ipcRenderer.send('new-window'));

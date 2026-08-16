@@ -1,3 +1,8 @@
+/*
+ * Modified 2026 by Nerding and Hoarding: one-minute audio capture/export.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.lushprojects.circuitjs1.client;
 
 import com.google.gwt.xml.client.Element;
@@ -15,6 +20,9 @@ import com.google.gwt.user.client.ui.Button;
 import com.lushprojects.circuitjs1.client.util.Locale;
 
 public class AudioOutputElm extends CircuitElm {
+    static final double DEFAULT_DURATION = 60;
+    static final double MAX_DURATION = 60;
+
     int dataCount, dataPtr;
     double data[];
     boolean dataFull;
@@ -29,7 +37,7 @@ public class AudioOutputElm extends CircuitElm {
     
 	public AudioOutputElm(int xx, int yy) {
 	    super(xx, yy);
-	    duration = 1;
+	    duration = DEFAULT_DURATION;
 	    samplingRate = lastSamplingRate;
 	    labelNum = getNextLabelNum();
 	    setDataCount();
@@ -38,7 +46,7 @@ public class AudioOutputElm extends CircuitElm {
 	public AudioOutputElm(int xa, int ya, int xb, int yb, int f,
 			 StringTokenizer st) {
 	    super(xa, ya, xb, yb, f);
-	    duration = Double.parseDouble(st.nextToken());
+	    duration = sanitizeDuration(Double.parseDouble(st.nextToken()));
 	    samplingRate = Integer.parseInt(st.nextToken());
 	    labelNum = Integer.parseInt(st.nextToken());
 	    setDataCount();
@@ -57,7 +65,7 @@ public class AudioOutputElm extends CircuitElm {
 
 	void undumpXml(XMLDeserializer xml) {
 	    super.undumpXml(xml);
-	    duration = xml.parseDoubleAttr("du", duration);
+	    duration = sanitizeDuration(xml.parseDoubleAttr("du", duration));
 	    samplingRate = xml.parseIntAttr("sa", samplingRate);
 	    labelNum = xml.parseIntAttr("la", labelNum);
 	    setDataCount();
@@ -153,6 +161,7 @@ public class AudioOutputElm extends CircuitElm {
 	}
 	
 	void setDataCount() {
+	    duration = sanitizeDuration(duration);
 	    dataCount = (int) (samplingRate * duration);
 	    data = new double[dataCount];
 	    dataStart = sim.t;
@@ -166,7 +175,7 @@ public class AudioOutputElm extends CircuitElm {
 	
 	public EditInfo getEditInfo(int n) {
 	    if (n == 0) {
-		EditInfo ei = new EditInfo("Duration (s)", duration, 0, 5).setPositive();
+		EditInfo ei = new EditInfo("Duration (s)", duration, 0, MAX_DURATION).setPositive();
 		return ei;
 	    }
 	    if (n == 1) {
@@ -198,7 +207,7 @@ public class AudioOutputElm extends CircuitElm {
 	}
 	public void setEditValue(int n, EditInfo ei) {
 	    if (n == 0 && ei.value > 0) {
-		duration = ei.value;
+		duration = sanitizeDuration(ei.value);
 		setDataCount();
 	    }
 	    if (n == 1) {
@@ -210,6 +219,12 @@ public class AudioOutputElm extends CircuitElm {
 		    setTimeStep();
 		}
 	    }
+	}
+
+	static double sanitizeDuration(double value) {
+	    if (!(value > 0) || Double.isNaN(value) || Double.isInfinite(value))
+		return DEFAULT_DURATION;
+	    return Math.min(value, MAX_DURATION);
 	}
 	
 	void setTimeStep() {

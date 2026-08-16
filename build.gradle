@@ -139,8 +139,8 @@ tasks.register('makeSite', Copy) {
     from('war') {
         include '**/*.html'
         include '**/*.css'
-        include 'canvas2svg.js'
-        include 'lz-string.min.js'
+        include '**/*.js'
+        include '**/*.json'
         include '**/*.png', '**/*.jpg', '**/*.gif', '**/*.svg'
         include '**/*.txt', '**/*.xml'  // e.g. setuplist.txt if here
         include 'font/**'
@@ -159,9 +159,18 @@ tasks.register('makeSite', Copy) {
 
     doLast {
         println "makeSite done. Checking site/circuitjs1:"
-        exec {
-            commandLine 'ls', '-la', 'site/circuitjs1'
+        file('site/circuitjs1').listFiles().sort { it.name }.each {
+            println " - ${it.name}"
         }
+    }
+
+    // Fork licensing and modification notices are part of every web build.
+    from('.') {
+        include 'LICENSE'
+        include 'COPYING.txt'
+        include 'LICENSING.md'
+        include 'MODIFICATIONS.md'
+        include 'THIRD_PARTY_NOTICES.md'
     }
 }
 

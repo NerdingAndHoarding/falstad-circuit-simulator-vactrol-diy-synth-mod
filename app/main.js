@@ -1,236 +1,217 @@
-const electron = require('electron')
-// Module to control application life.
-const app = electron.app
-// Module to create native browser window.
-const BrowserWindow = electron.BrowserWindow
-const Menu = electron.Menu
-const ipcMain = electron.ipcMain
-const dialog = electron.dialog
+/*
+ * Desktop wrapper modifications Copyright (C) 2026 Nerding and Hoarding.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
 
-const path = require('path')
-const url = require('url')
+'use strict';
 
+const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const fs = require('fs');
+const path = require('path');
+const { pathToFileURL } = require('url');
 
-// Keep a global reference of the window object, if you don't, the window will
-// be closed automatically when the JavaScript object is garbage collected.
-var windows = [];
+const windows = [];
+const startupCircuits = new Map();
+let pendingOpenFile = null;
+let argvConsumed = false;
 
-// Build a minimal application menu so that standard keyboard shortcuts
-// (Cmd+C, Cmd+V, Cmd+X, Cmd+A) work in text fields on macOS.
-// Setting the menu to false disables these shortcuts entirely.
-var template = [
-  {
-    label: 'Edit',
-    submenu: [
-      { role: 'undo' },
-      { role: 'redo' },
-      { type: 'separator' },
-      { role: 'cut' },
-      { role: 'copy' },
-      { role: 'paste' },
-      { role: 'selectAll' }
-    ]
-  }
-];
-if (process.platform === 'darwin') {
-  template.unshift({
-    label: app.getName(),
-    submenu: [
-      { role: 'about' },
-      { type: 'separator' },
-      { role: 'hide' },
-      { role: 'hideOthers' },
-      { role: 'unhide' },
-      { type: 'separator' },
-      { role: 'quit' }
-    ]
-  });
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
-} else {
-  Menu.setApplicationMenu(null);
-}
-
-
-var pendingOpenFile = null;
-var argvConsumed = false;
-
-// Find the file path in an argv array, skipping flags (args starting with '-')
 function getFileFromArgv(argv) {
-  for (var i = 1; i < argv.length; i++) {
-    if (!argv[i].startsWith('-'))
-      return argv[i];
+  for (let i = 1; i < argv.length; i++) {
+    if (!argv[i].startsWith('-')) return argv[i];
   }
   return null;
 }
 
-// Parse --key=value or --key value flags from argv into an object
 function getParamsFromArgv(argv) {
-  var params = {};
-  var allowed = ['startCircuit','startLabel','startCircuitLink','positiveColor','negativeColor',
-                 'neutralColor','selectColor','currentColor','mouseMode','running'];
-  for (var i = 1; i < argv.length; i++) {
-    var arg = argv[i];
+  const params = {};
+  const allowed = new Set([
+    'startCircuit', 'startLabel', 'startCircuitLink', 'positiveColor',
+    'negativeColor', 'neutralColor', 'selectColor', 'currentColor',
+    'mouseMode', 'running'
+  ]);
+  for (let i = 1; i < argv.length; i++) {
+    const arg = argv[i];
     if (!arg.startsWith('--')) continue;
-    var eq = arg.indexOf('=');
-    var key, val;
+    const eq = arg.indexOf('=');
+    let key;
+    let value;
     if (eq >= 0) {
       key = arg.substring(2, eq);
-      val = arg.substring(eq + 1);
-    } else if (i + 1 < argv.length && !argv[i+1].startsWith('-')) {
+      value = arg.substring(eq + 1);
+    } else if (i + 1 < argv.length && !argv[i + 1].startsWith('-')) {
       key = arg.substring(2);
-      val = argv[++i];
+      value = argv[++i];
     } else {
       key = arg.substring(2);
-      val = 'true';
+      value = 'true';
     }
-    if (allowed.indexOf(key) >= 0)
-      params[key] = val;
+    if (allowed.has(key)) params[key] = value;
   }
   return params;
 }
 
-// Extra URL params parsed once from process.argv at startup
-var extraParams = getParamsFromArgv(process.argv);
+const extraParams = getParamsFromArgv(process.argv);
 
-if (process.argv.indexOf('--help') >= 0) {
-  console.log(
-    'Usage: CircuitJS1 [options] [file.cir]\n' +
-    '\n' +
-    'Options:\n' +
-    '  --help                   Show this help message\n' +
-    '  --startCircuit=URL       Load circuit from URL\n' +
-    '  --startLabel=LABEL       Label for the circuit\n' +
-    '  --startCircuitLink=URL   Load circuit from Dropbox link\n' +
-    '  --running=false          Start with simulation paused\n' +
-    '  --mouseMode=MODE         Initial mouse mode\n' +
-    '  --positiveColor=COLOR    Color for positive voltage\n' +
-    '  --negativeColor=COLOR    Color for negative voltage\n' +
-    '  --neutralColor=COLOR     Color for neutral/ground\n' +
-    '  --selectColor=COLOR      Color for selected elements\n' +
-    '  --currentColor=COLOR     Color for current flow\n'
-  );
-  process.exit(0);
+if (process.argv.includes('--help')) {
+  console.log([
+    'Usage: CircuitJS1 [options] [file.cir]',
+    '',
+    'Options:',
+    '  --help                   Show this help message',
+    '  --startCircuit=URL       Load a bundled circuit',
+    '  --startLabel=LABEL       Label for the circuit',
+    '  --startCircuitLink=URL   Load a circuit link',
+    '  --running=false          Start with simulation paused',
+    '  --mouseMode=MODE         Initial mouse mode'
+  ].join('\n'));
+  app.exit(0);
 }
 
-// On Windows, if a second instance is launched (e.g. double-clicking another
-// associated file), send its argv to this instance and quit immediately.
-const gotLock = app.requestSingleInstanceLock();
-if (!gotLock) {
-  app.quit();
-} else {
-  app.on('second-instance', (event, argv) => {
-    if (process.platform !== 'darwin') {
-      var f = getFileFromArgv(argv);
-      if (f) {
-        pendingOpenFile = f;
-        createWindow();
-      }
-    }
-  });
+function trustedWindow(event) {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || !windows.includes(win)) throw new Error('Untrusted IPC sender');
+  return win;
 }
 
-app.on('open-file', function(event, filePath) {
-event.preventDefault();
-  pendingOpenFile = filePath;
-  if (app.isReady()) {
-    createWindow();
-  }
+ipcMain.on('get-start-circuit', (event) => {
+  trustedWindow(event);
+  event.returnValue = startupCircuits.get(event.sender.id) || null;
 });
 
 ipcMain.handle('show-save-dialog', async (event, defaultPath) => {
-  var opts = {};
-  if (defaultPath)
-    opts.defaultPath = defaultPath;
-  return dialog.showSaveDialog(BrowserWindow.fromWebContents(event.sender), opts);
+  const win = trustedWindow(event);
+  const options = {};
+  if (typeof defaultPath === 'string' && defaultPath.length) {
+    options.defaultPath = path.basename(defaultPath);
+  }
+  return dialog.showSaveDialog(win, options);
 });
 
-ipcMain.handle('show-open-dialog', async (event) => {
-  return dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), { properties: ['openFile'] });
+ipcMain.handle('save-file', async (event, filePath, data, encoding) => {
+  trustedWindow(event);
+  if (typeof filePath !== 'string' || !filePath.length) {
+    throw new Error('No output file selected');
+  }
+  const allowedEncoding = encoding === 'base64' ? 'base64' : 'utf8';
+  await fs.promises.writeFile(filePath, data, { encoding: allowedEncoding });
+  return true;
 });
 
-ipcMain.on('toggle-dev-tools', (event) => {
-  BrowserWindow.fromWebContents(event.sender).toggleDevTools();
+ipcMain.handle('open-file', async (event) => {
+  const win = trustedWindow(event);
+  const result = await dialog.showOpenDialog(win, { properties: ['openFile'] });
+  if (result.canceled || !result.filePaths.length) return null;
+  const filePath = result.filePaths[0];
+  return {
+    text: await fs.promises.readFile(filePath, 'utf8'),
+    name: path.basename(filePath),
+    filePath
+  };
 });
 
-ipcMain.on('new-window', () => {
+ipcMain.on('toggle-dev-tools', (event) => trustedWindow(event).webContents.toggleDevTools());
+ipcMain.on('new-window', (event) => {
+  trustedWindow(event);
   createWindow();
 });
 
-function createWindow () {
-  // On Mac, use open-file event path; on Windows/Linux use argv[1]
-  var fileToOpen = pendingOpenFile;
+function readStartupCircuit(filePath) {
+  if (!filePath) return null;
+  try {
+    return {
+      text: fs.readFileSync(filePath, 'utf8'),
+      name: path.basename(filePath),
+      filePath
+    };
+  } catch (error) {
+    dialog.showErrorBox('Unable to open circuit', error.message);
+    return null;
+  }
+}
+
+function createWindow() {
+  let fileToOpen = pendingOpenFile;
   pendingOpenFile = null;
   if (!fileToOpen && !argvConsumed && process.platform !== 'darwin') {
     fileToOpen = getFileFromArgv(process.argv);
     argvConsumed = true;
   }
-// Create the browser window.
-  var mainWindow = new BrowserWindow({width: 800,
-    height: 600,
-    webPreferences: { nativeWindowOpen: true,
-                      sandbox: false,
-                      contextIsolation: false,
-                      preload: path.join(__dirname, 'preload.js')
-    }
-  })
-  windows.push(mainWindow);
 
-  var loadUrl = url.format({
-    pathname: path.join(__dirname, 'war/circuitjs.html'),
-    protocol: 'file:',
-    slashes: true
+  const mainWindow = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    minWidth: 800,
+    minHeight: 600,
+    title: 'Falstad Circuit Simulator Vactrol DIY synth mod',
+    webPreferences: {
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      webSecurity: true,
+      preload: path.join(__dirname, 'preload.js')
+    }
   });
-  var queryParts = [];
-  if (fileToOpen)
-    queryParts.push('openFile=' + encodeURIComponent(fileToOpen));
-  Object.keys(extraParams).forEach(function(k) {
-    queryParts.push(encodeURIComponent(k) + '=' + encodeURIComponent(extraParams[k]));
-  });
-  if (queryParts.length > 0)
-    loadUrl += '?' + queryParts.join('&');
+
+  windows.push(mainWindow);
+  startupCircuits.set(mainWindow.webContents.id, readStartupCircuit(fileToOpen));
+
+  const query = new URLSearchParams(extraParams);
+  let loadUrl = pathToFileURL(path.join(__dirname, 'war', 'circuitjs.html')).toString();
+  if (query.toString()) loadUrl += '?' + query.toString();
   mainWindow.loadURL(loadUrl);
 
-  // Open the DevTools.
-  //mainWindow.webContents.openDevTools()
-
-  // Emitted when the window is closed.
-  mainWindow.on('closed', function () {
-    // Dereference the window object, usually you would store windows
-    // in an array if your app supports multi windows, this is the time
-    // when you should delete the corresponding element.
-    var i = windows.indexOf(mainWindow);
-    if (i >= 0)
-      windows.splice(i, 1);
-  })
-
-  mainWindow.webContents.setWindowOpenHandler(({ disposition }) => {
-	// new windows are handled via IPC (window.newWindow); deny everything else
-	return { action: 'deny' };
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event, destination) => {
+    const allowedRoot = pathToFileURL(path.join(__dirname, 'war') + path.sep).toString();
+    if (!destination.startsWith(allowedRoot)) event.preventDefault();
   });
 
+  mainWindow.on('closed', () => {
+    startupCircuits.delete(mainWindow.webContents.id);
+    const index = windows.indexOf(mainWindow);
+    if (index >= 0) windows.splice(index, 1);
+  });
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
-app.on('ready', createWindow)
+const menuTemplate = [{
+  label: 'Edit',
+  submenu: [
+    { role: 'undo' }, { role: 'redo' }, { type: 'separator' },
+    { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }
+  ]
+}];
 
-// Quit when all windows are closed.
-app.on('window-all-closed', function () {
-  // On OS X it is common for applications and their menu bar
-  // to stay active until the user quits explicitly with Cmd + Q
-  if (process.platform !== 'darwin') {
-    app.quit()
-  }
-})
+if (process.platform === 'darwin') {
+  menuTemplate.unshift({
+    label: app.name,
+    submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' },
+      { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }]
+  });
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate));
+} else {
+  Menu.setApplicationMenu(null);
+}
 
-app.on('activate', function () {
-  // On OS X it's common to re-create a window in the app when the
-  // dock icon is clicked and there are no other windows open.
-  if (windows.length == 0) {
-    createWindow()
-  }
-})
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', (event, argv) => {
+    const filePath = process.platform === 'darwin' ? null : getFileFromArgv(argv);
+    if (filePath) pendingOpenFile = filePath;
+    createWindow();
+  });
+}
 
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.
+app.on('open-file', (event, filePath) => {
+  event.preventDefault();
+  pendingOpenFile = filePath;
+  if (app.isReady()) createWindow();
+});
+
+app.whenReady().then(createWindow);
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+app.on('activate', () => {
+  if (!windows.length) createWindow();
+});

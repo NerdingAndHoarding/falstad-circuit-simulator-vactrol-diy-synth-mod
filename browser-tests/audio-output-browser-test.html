@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>CircuitJS 60-Second Audio Output Test</title>
+</head>
+<body data-result="RUNNING">
+  <pre id="result">Waiting for CircuitJS...</pre>
+  <iframe id="simulator" src="../site/circuitjs.html?running=false&hideSidebar=true" width="900" height="600"></iframe>
+  <script>
+  (function () {
+    "use strict";
+
+    var result = document.getElementById("result");
+    var frame = document.getElementById("simulator");
+    var finished = false;
+
+    function finish(status, details) {
+      if (finished)
+        return;
+      finished = true;
+      document.body.dataset.result = status;
+      result.textContent = status + "\n" + details;
+    }
+
+    // 60 seconds * 8000 samples/second = 480000 samples.
+    var circuit = [
+      "$ 1 0.00005 1 50 5 50 5e-11",
+      "211 320 160 432 160 0 60 8000 1"
+    ].join("\n");
+
+    frame.contentWindow.oncircuitjsloaded = function (sim) {
+      window.setTimeout(function () {
+        try {
+          sim.importCircuit(circuit, false);
+          var audio = sim.getElements().find(function (element) {
+            return element.getType() === "AudioOutputElm";
+          });
+          if (!audio)
+            throw new Error("AudioOutputElm was not created");
+
+          var info = audio.getInfo();
+          if (!info || info[4].indexOf("0/480000") < 0)
+            throw new Error("expected a 480000-sample buffer, got: " + info);
+
+          var exported = sim.exportCircuit();
+          sim.importCircuit(exported, false);
+          audio = sim.getElements().find(function (element) {
+            return element.getType() === "AudioOutputElm";
+          });
+          info = audio && audio.getInfo();
+          if (!info || info[4].indexOf("0/480000") < 0)
+            throw new Error("60-second duration was not preserved by XML round-trip");
+
+          // XML creation uses the same constructor as placing a new element.
+          // Removing the saved duration therefore verifies the new 60-second
+          // default rather than merely reloading an explicit value.
+          sim.importCircuit(exported.replace(/\sdu="[^"]*"/, ""), false);
+          audio = sim.getElements().find(function (element) {
+            return element.getType() === "AudioOutputElm";
+          });
+          info = audio && audio.getInfo();
+          if (!info || info[4].indexOf("0/480000") < 0)
+            throw new Error("new Audio Output default is not 60 seconds");
+
+          // An oversized legacy/text value must be capped before allocation.
+          sim.importCircuit(circuit.replace(" 60 8000 1", " 600 8000 1"), false);
+          audio = sim.getElements().find(function (element) {
+            return element.getType() === "AudioOutputElm";
+          });
+          info = audio && audio.getInfo();
+          if (!info || info[4].indexOf("0/480000") < 0)
+            throw new Error("oversized duration was not capped at 60 seconds");
+
+          sim.importCircuit(circuit.replace(" 60 8000 1", " 60 48000 1"), false);
+          audio = sim.getElements().find(function (element) {
+            return element.getType() === "AudioOutputElm";
+          });
+          info = audio && audio.getInfo();
+          if (!info || info[4].indexOf("0/2880000") < 0)
+            throw new Error("expected a 2880000-sample buffer at 48 kHz");
+
+          finish("PASS", [
+            "factory type: " + audio.getType(),
+            "duration: 60 seconds",
+            "sampling rate: 8000 Hz",
+            "allocated samples: 480000",
+            "XML export/re-import: preserved",
+            "new-element default: 60 seconds",
+            "oversized import: capped at 60 seconds",
+            "48 kHz one-minute buffer: 2880000 samples"
+          ].join("\n"));
+        } catch (error) {
+          finish("FAIL", error.stack || String(error));
+        }
+      }, 0);
+    };
+
+    window.setTimeout(function () {
+      if (!finished)
+        finish("FAIL", "browser test timed out");
+    }, 10000);
+  }());
+  </script>
+</body>
+</html>

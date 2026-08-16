@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Falstad Circuit Simulator fork with vactrols, expanded NPN BJT reverse-avalanche and zener behavior, and one-minute audio export.">
+  <meta name="theme-color" content="#111827">
+  <title>Falstad Circuit Simulator Vactrol DIY synth mod</title>
+  <link rel="icon" href="icon128.png">
+  <link rel="stylesheet" href="showcase.css">
+</head>
+<body>
+  <header class="hero">
+    <p class="eyebrow">Nerding and Hoarding presents</p>
+    <h1>Falstad Circuit Simulator<br><span>Vactrol DIY synth mod</span></h1>
+    <p class="intro">An unofficial CircuitJS fork with native vactrols, expanded NPN BJT reverse-avalanche and zener behavior, and audio export up to one minute.</p>
+    <nav aria-label="Project links">
+      <a class="button primary" href="circuitjs.html">Open blank simulator</a>
+      <a class="button" href="https://github.com/NerdingAndHoarding/falstad-circuit-simulator-vactrol-diy-synth-mod/releases">Windows download</a>
+      <a class="button" href="https://github.com/NerdingAndHoarding/falstad-circuit-simulator-vactrol-diy-synth-mod">Source code</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="about" aria-labelledby="additions-title">
+      <h2 id="additions-title">Four running DIY synth examples</h2>
+      <p>Each panel is a complete, interactive simulator. Change values, rewire the circuit, inspect waveforms, or open an example in its own page.</p>
+      <ul>
+        <li>A native four-terminal LED/LDR vactrol component.</li>
+        <li>2N2222, 2N2222A, and 2N3904 presets with reverse-junction avalanche, snapback, and transistor-generated noise.</li>
+        <li>Audio Output recordings from one second up to one minute.</li>
+      </ul>
+    </section>
+
+    <section class="demo" id="reverse-avalanche">
+      <div class="demo-heading">
+        <div><p class="number">01</p><h2>Reverse-avalanche oscillator</h2><p>A 2N2222A relaxation oscillator demonstrating strike, snapback, release, and repeat.</p></div>
+        <a href="circuitjs.html?startCircuit=synth-mod%2F01-reverse-avalanche-oscillator.txt&amp;startLabel=Reverse-avalanche%20oscillator&amp;running=true">Open full screen</a>
+      </div>
+      <iframe title="Reverse-avalanche oscillator simulator" loading="eager" src="circuitjs.html?startCircuit=synth-mod%2F01-reverse-avalanche-oscillator.txt&amp;startLabel=Reverse-avalanche%20oscillator&amp;running=true"></iframe>
+    </section>
+
+    <section class="demo" id="noise-generator">
+      <div class="demo-heading">
+        <div><p class="number">02</p><h2>Analog noise generator</h2><p>A 2N3904 reverse-BE noise source followed by an amplifier.</p></div>
+        <a href="circuitjs.html?startCircuit=synth-mod%2F02-analog-noise-generator.txt&amp;startLabel=Analog%20noise%20generator&amp;running=true">Open full screen</a>
+      </div>
+      <iframe title="Analog noise generator simulator" loading="eager" src="circuitjs.html?startCircuit=synth-mod%2F02-analog-noise-generator.txt&amp;startLabel=Analog%20noise%20generator&amp;running=true"></iframe>
+    </section>
+
+    <section class="demo" id="vactrol-vca">
+      <div class="demo-heading">
+        <div><p class="number">03</p><h2>Vactrol VCA</h2><p>A voltage-controlled amplifier using the vactrol's isolated light-dependent resistor.</p></div>
+        <a href="circuitjs.html?startCircuit=synth-mod%2F03-vactrol-vca.txt&amp;startLabel=Vactrol%20VCA&amp;running=true">Open full screen</a>
+      </div>
+      <iframe title="Vactrol VCA simulator" loading="eager" src="circuitjs.html?startCircuit=synth-mod%2F03-vactrol-vca.txt&amp;startLabel=Vactrol%20VCA&amp;running=true"></iframe>
+    </section>
+
+    <section class="demo" id="vactrol-vcf">
+      <div class="demo-heading">
+        <div><p class="number">04</p><h2>Vactrol VCF</h2><p>A vactrol-controlled filter patch for hands-on response and resonance experiments.</p></div>
+        <a href="circuitjs.html?startCircuit=synth-mod%2F04-vactrol-vcf.txt&amp;startLabel=Vactrol%20VCF&amp;running=true">Open full screen</a>
+      </div>
+      <iframe title="Vactrol VCF simulator" loading="eager" src="circuitjs.html?startCircuit=synth-mod%2F04-vactrol-vcf.txt&amp;startLabel=Vactrol%20VCF&amp;running=true"></iframe>
+    </section>
+  </main>
+
+  <footer>
+    <p>Modifications Copyright © 2026 Nerding and Hoarding. Distributed under the <a href="LICENSE">GNU General Public License v3 or later</a>.</p>
+    <p>This is an unofficial modified fork of <a href="https://github.com/pfalstad/circuitjs1">CircuitJS1</a>, originally by Paul Falstad and adapted by Iain Sharp. Electronic simulations are approximations; verify component limits before building hardware.</p>
+  </footer>
+</body>
+</html>

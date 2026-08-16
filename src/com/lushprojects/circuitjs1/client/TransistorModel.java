@@ -1,3 +1,8 @@
+/*
+ * Modified 2026 by Nerding and Hoarding: NPN avalanche presets and parameters.
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
 package com.lushprojects.circuitjs1.client;
 
 import java.util.Collections;
@@ -62,6 +67,26 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
     double transitTimeF;                    // TF: forward transit time (s), 0=disabled
     double transitTimeR;                    // TR: reverse transit time (s), 0=disabled
 
+    // Reverse-junction avalanche model.  The breakdown current is the data-sheet
+    // test current at the stated minimum breakdown voltage.  A smooth knee is
+    // used instead of an unbounded exponential so overdriven circuits remain
+    // numerically stable.  avalancheNoiseVoltage is a synthetic peak voltage,
+    // converted to an internal Norton noise current by TransistorElm.
+    double breakdownVoltageBE;              // V(BR)EBO, 0=disabled
+    double breakdownCurrentBE;              // emitter current at V(BR)EBO
+    double breakdownVoltageBC;              // V(BR)CBO, 0=disabled
+    double breakdownCurrentBC;              // collector current at V(BR)CBO
+    double avalancheKneeVoltage = 0.05;
+    double avalancheNoiseVoltage;
+    // Optional hysteretic B-E avalanche snapback.  These empirical parameters
+    // model the open-base, emitter/collector-reversed relaxation-oscillator
+    // mode that is not described by ordinary data-sheet breakdown limits.
+    double snapbackStrikeVoltageBE;
+    double snapbackSustainVoltageBE;
+    double snapbackHoldingCurrentBE;
+    double snapbackOnResistanceBE;
+    double suggestedBeta = 100;
+
     boolean dumped;
     boolean readOnly;
     boolean builtIn;
@@ -82,6 +107,13 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
 	junctionExpBC = 0.33;
 	transitTimeF = 0;
 	transitTimeR = 0;
+	breakdownVoltageBE = breakdownCurrentBE = 0;
+	breakdownVoltageBC = breakdownCurrentBC = 0;
+	avalancheKneeVoltage = 0.05;
+	avalancheNoiseVoltage = 0;
+	snapbackStrikeVoltageBE = snapbackSustainVoltageBE = 0;
+	snapbackHoldingCurrentBE = snapbackOnResistanceBE = 0;
+	suggestedBeta = 100;
 	updateModel();
     }
 
@@ -115,8 +147,17 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
 	if (modelMap != null)
 	    return;
 	modelMap = new HashMap<String,TransistorModel>();
-	addDefaultModel("default",      new TransistorModel("default",        1e-13));
-	addDefaultModel("spice-default", new TransistorModel("spice-default", 1e-16));
+	TransistorModel defaultModel = new TransistorModel("default", 1e-13);
+	setAvalanche(defaultModel, 6, 10e-6, 60, 10e-6, 0.05, 0.02);
+	setSnapback(defaultModel, 7.6, 6.4, 1e-3, 50);
+	addDefaultModel("default", defaultModel);
+	TransistorModel spiceDefaultModel = new TransistorModel("spice-default", 1e-16);
+	setAvalanche(spiceDefaultModel, 6, 10e-6, 60, 10e-6, 0.05, 0.02);
+	setSnapback(spiceDefaultModel, 7.6, 6.4, 1e-3, 50);
+	addDefaultModel("spice-default", spiceDefaultModel);
+	addDefaultModel("2N2222", create2N2222Model());
+	addDefaultModel("2N2222A", create2N2222AModel());
+	addDefaultModel("2N3904", create2N3904Model());
 
 	// for LM324v2 OpAmpRealElm
 	loadInternalModel("xlm324v2-qpi 0 1.01e-16 333.3333333333333 0 1.5 0 0 2 1 1 0.0034482758620689655 0 1");
@@ -142,6 +183,82 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
 	loadInternalModel("~lm317-qnl-A5 0 5e-16 0 0 1.5 0 0 2 1 1 0.01 0 1");
 	loadInternalModel("~lm317-qnl-A50 0 5e-15 0 0 1.5 0 0 2 1 1 0.01 0 1");
 
+    }
+
+    static void setAvalanche(TransistorModel model, double bvBE, double ibvBE,
+	    double bvBC, double ibvBC, double knee, double noise) {
+	model.breakdownVoltageBE = bvBE;
+	model.breakdownCurrentBE = ibvBE;
+	model.breakdownVoltageBC = bvBC;
+	model.breakdownCurrentBC = ibvBC;
+	model.avalancheKneeVoltage = knee;
+	model.avalancheNoiseVoltage = noise;
+    }
+
+    static void setSnapback(TransistorModel model, double strikeVoltage,
+	    double sustainVoltage, double holdingCurrent, double onResistance) {
+	model.snapbackStrikeVoltageBE = strikeVoltage;
+	model.snapbackSustainVoltageBE = sustainVoltage;
+	model.snapbackHoldingCurrentBE = holdingCurrent;
+	model.snapbackOnResistanceBE = onResistance;
+    }
+
+    static TransistorModel create2N2222AModel() {
+	TransistorModel model = new TransistorModel("2N2222A datasheet preset", 14.34e-15);
+	model.suggestedBeta = 200;
+	model.invRollOffF = 1 / 0.2847;
+	model.BEleakCur = 14.34e-15;
+	model.leakBEemissionCoeff = 1.307;
+	model.betaR = 6.092;
+	model.invEarlyVoltF = 1 / 74.03;
+	model.invEarlyVoltR = 1 / 12.5;
+	model.junctionCapBE = 22.01e-12;
+	model.junctionPotBE = 0.75;
+	model.junctionExpBE = 0.377;
+	model.junctionCapBC = 7.306e-12;
+	model.junctionPotBC = 0.75;
+	model.junctionExpBC = 0.3416;
+	model.transitTimeF = 0.4111e-9;
+	model.transitTimeR = 46.91e-9;
+	setAvalanche(model, 6, 10e-6, 75, 10e-6, 0.05, 0.02);
+	setSnapback(model, 7.6, 6.4, 1e-3, 50);
+	model.updateModel();
+	return model;
+    }
+
+    static TransistorModel create2N2222Model() {
+	// The original non-A part has lower reverse-junction ratings than the
+	// 2N2222A.  Keep the compact forward model, but use the 2N2222 data-sheet
+	// avalanche anchors so selecting the exact part name cannot over-rate it.
+	TransistorModel model = create2N2222AModel();
+	model.description = "2N2222 datasheet preset";
+	setAvalanche(model, 5, 10e-6, 60, 10e-6, 0.05, 0.02);
+	setSnapback(model, 7.6, 6.4, 1e-3, 50);
+	model.updateModel();
+	return model;
+    }
+
+    static TransistorModel create2N3904Model() {
+	TransistorModel model = new TransistorModel("2N3904 datasheet preset", 6.734e-15);
+	model.suggestedBeta = 200;
+	model.invRollOffF = 1 / 0.06678;
+	model.BEleakCur = 6.734e-15;
+	model.leakBEemissionCoeff = 1.259;
+	model.betaR = 0.7371;
+	model.invEarlyVoltF = 1 / 74.03;
+	model.invEarlyVoltR = 1 / 12.5;
+	model.junctionCapBE = 4.493e-12;
+	model.junctionPotBE = 0.75;
+	model.junctionExpBE = 0.2593;
+	model.junctionCapBC = 3.638e-12;
+	model.junctionPotBC = 0.75;
+	model.junctionExpBC = 0.3085;
+	model.transitTimeF = 0.3012e-9;
+	model.transitTimeR = 239.5e-9;
+	setAvalanche(model, 6, 10e-6, 60, 10e-6, 0.05, 0.02);
+	setSnapback(model, 7.8, 6.5, 1e-3, 50);
+	model.updateModel();
+	return model;
     }
 
     static void addDefaultModel(String name, TransistorModel dm) {
@@ -215,6 +332,17 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
 	junctionExpBC = copy.junctionExpBC;
 	transitTimeF = copy.transitTimeF;
 	transitTimeR = copy.transitTimeR;
+	breakdownVoltageBE = copy.breakdownVoltageBE;
+	breakdownCurrentBE = copy.breakdownCurrentBE;
+	breakdownVoltageBC = copy.breakdownVoltageBC;
+	breakdownCurrentBC = copy.breakdownCurrentBC;
+	avalancheKneeVoltage = copy.avalancheKneeVoltage;
+	avalancheNoiseVoltage = copy.avalancheNoiseVoltage;
+	snapbackStrikeVoltageBE = copy.snapbackStrikeVoltageBE;
+	snapbackSustainVoltageBE = copy.snapbackSustainVoltageBE;
+	snapbackHoldingCurrentBE = copy.snapbackHoldingCurrentBE;
+	snapbackOnResistanceBE = copy.snapbackOnResistanceBE;
+	suggestedBeta = copy.suggestedBeta;
 	updateModel();
     }
 
@@ -262,6 +390,23 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
 	    transitTimeR = Double.parseDouble(st.nextToken());
 	} catch (Exception e) {
 	}
+	try {
+	    breakdownVoltageBE = Double.parseDouble(st.nextToken());
+	    breakdownCurrentBE = Double.parseDouble(st.nextToken());
+	    breakdownVoltageBC = Double.parseDouble(st.nextToken());
+	    breakdownCurrentBC = Double.parseDouble(st.nextToken());
+	    avalancheKneeVoltage = Double.parseDouble(st.nextToken());
+	    avalancheNoiseVoltage = Double.parseDouble(st.nextToken());
+	    suggestedBeta = Double.parseDouble(st.nextToken());
+	} catch (Exception e) {
+	}
+	try {
+	    snapbackStrikeVoltageBE = Double.parseDouble(st.nextToken());
+	    snapbackSustainVoltageBE = Double.parseDouble(st.nextToken());
+	    snapbackHoldingCurrentBE = Double.parseDouble(st.nextToken());
+	    snapbackOnResistanceBE = Double.parseDouble(st.nextToken());
+	} catch (Exception e) {
+	}
 
 	updateModel();
     }
@@ -294,6 +439,17 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
 	if (n == 18) return new EditInfo("B-C Junction Grading Coefficient (MJC)", junctionExpBC).setPositive();
 	if (n == 19) return new EditInfo("Forward Transit Time TF (s)", transitTimeF);
 	if (n == 20) return new EditInfo("Reverse Transit Time TR (s)", transitTimeR);
+	if (n == 21) return new EditInfo("Suggested Forward Beta/hFE", suggestedBeta).setPositive();
+	if (n == 22) return new EditInfo("B-E Reverse Breakdown Voltage (V)", breakdownVoltageBE).setNonNegative();
+	if (n == 23) return new EditInfo("B-E Current at Breakdown (A)", breakdownCurrentBE).setNonNegative();
+	if (n == 24) return new EditInfo("B-C Reverse Breakdown Voltage (V)", breakdownVoltageBC).setNonNegative();
+	if (n == 25) return new EditInfo("B-C Current at Breakdown (A)", breakdownCurrentBC).setNonNegative();
+	if (n == 26) return new EditInfo("Avalanche Knee Width (V)", avalancheKneeVoltage).setPositive();
+	if (n == 27) return new EditInfo("Synthetic B-E Avalanche Noise Peak (V)", avalancheNoiseVoltage).setNonNegative();
+	if (n == 28) return new EditInfo("B-E Snapback Strike Voltage (V, 0=off)", snapbackStrikeVoltageBE).setNonNegative();
+	if (n == 29) return new EditInfo("B-E Snapback Sustain Voltage (V)", snapbackSustainVoltageBE).setNonNegative();
+	if (n == 30) return new EditInfo("B-E Snapback Holding Current (A)", snapbackHoldingCurrentBE).setNonNegative();
+	if (n == 31) return new EditInfo("B-E Snapback On Resistance (ohms)", snapbackOnResistanceBE).setNonNegative();
 	return null;
     }
 
@@ -329,6 +485,17 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
 	    if (ei.value >= 0) transitTimeR = ei.value;
 	    else ei.setError("must be >= 0");
 	}
+	if (n == 21 && ei.value > 0) suggestedBeta = ei.value;
+	if (n == 22 && ei.value >= 0) breakdownVoltageBE = ei.value;
+	if (n == 23 && ei.value >= 0) breakdownCurrentBE = ei.value;
+	if (n == 24 && ei.value >= 0) breakdownVoltageBC = ei.value;
+	if (n == 25 && ei.value >= 0) breakdownCurrentBC = ei.value;
+	if (n == 26 && ei.value > 0) avalancheKneeVoltage = ei.value;
+	if (n == 27 && ei.value >= 0) avalancheNoiseVoltage = ei.value;
+	if (n == 28 && ei.value >= 0) snapbackStrikeVoltageBE = ei.value;
+	if (n == 29 && ei.value >= 0) snapbackSustainVoltageBE = ei.value;
+	if (n == 30 && ei.value >= 0) snapbackHoldingCurrentBE = ei.value;
+	if (n == 31 && ei.value >= 0) snapbackOnResistanceBE = ei.value;
 	updateModel();
 	CirSim.theApp.updateModels();
     }
@@ -382,6 +549,24 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
 	    XMLSerializer.dumpAttr(elem, "tf", transitTimeF);
 	if (transitTimeR != 0)
 	    XMLSerializer.dumpAttr(elem, "tr", transitTimeR);
+	if (breakdownVoltageBE != 0) {
+	    XMLSerializer.dumpAttr(elem, "bvbe", breakdownVoltageBE);
+	    XMLSerializer.dumpAttr(elem, "ibvbe", breakdownCurrentBE);
+	}
+	if (breakdownVoltageBC != 0) {
+	    XMLSerializer.dumpAttr(elem, "bvbc", breakdownVoltageBC);
+	    XMLSerializer.dumpAttr(elem, "ibvbc", breakdownCurrentBC);
+	}
+	XMLSerializer.dumpAttr(elem, "avk", avalancheKneeVoltage);
+	if (avalancheNoiseVoltage != 0)
+	    XMLSerializer.dumpAttr(elem, "avn", avalancheNoiseVoltage);
+	if (snapbackStrikeVoltageBE != 0) {
+	    XMLSerializer.dumpAttr(elem, "sbsv", snapbackStrikeVoltageBE);
+	    XMLSerializer.dumpAttr(elem, "sbhv", snapbackSustainVoltageBE);
+	    XMLSerializer.dumpAttr(elem, "sbhi", snapbackHoldingCurrentBE);
+	    XMLSerializer.dumpAttr(elem, "sbr", snapbackOnResistanceBE);
+	}
+	XMLSerializer.dumpAttr(elem, "sbf", suggestedBeta);
 	doc.getDocumentElement().appendChild(elem);
     }
 
@@ -414,6 +599,17 @@ public class TransistorModel implements Editable, Comparable<TransistorModel> {
 	junctionExpBC = xml.parseDoubleAttr("mjc", junctionExpBC);
 	transitTimeF = xml.parseDoubleAttr("tf", transitTimeF);
 	transitTimeR = xml.parseDoubleAttr("tr", transitTimeR);
+	breakdownVoltageBE = xml.parseDoubleAttr("bvbe", breakdownVoltageBE);
+	breakdownCurrentBE = xml.parseDoubleAttr("ibvbe", breakdownCurrentBE);
+	breakdownVoltageBC = xml.parseDoubleAttr("bvbc", breakdownVoltageBC);
+	breakdownCurrentBC = xml.parseDoubleAttr("ibvbc", breakdownCurrentBC);
+	avalancheKneeVoltage = xml.parseDoubleAttr("avk", avalancheKneeVoltage);
+	avalancheNoiseVoltage = xml.parseDoubleAttr("avn", avalancheNoiseVoltage);
+	snapbackStrikeVoltageBE = xml.parseDoubleAttr("sbsv", snapbackStrikeVoltageBE);
+	snapbackSustainVoltageBE = xml.parseDoubleAttr("sbhv", snapbackSustainVoltageBE);
+	snapbackHoldingCurrentBE = xml.parseDoubleAttr("sbhi", snapbackHoldingCurrentBE);
+	snapbackOnResistanceBE = xml.parseDoubleAttr("sbr", snapbackOnResistanceBE);
+	suggestedBeta = xml.parseDoubleAttr("sbf", suggestedBeta);
 	updateModel();
     }
 }

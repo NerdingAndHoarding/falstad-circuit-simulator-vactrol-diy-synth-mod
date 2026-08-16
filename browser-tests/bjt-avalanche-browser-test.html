@@ -1,0 +1,227 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>CircuitJS BJT Avalanche Test</title>
+</head>
+<body data-result="RUNNING">
+  <pre id="result">Waiting for CircuitJS...</pre>
+  <iframe id="simulator" src="../site/circuitjs.html?running=false&hideSidebar=true" width="1000" height="700"></iframe>
+  <script>
+  (function () {
+    "use strict";
+
+    var result = document.getElementById("result");
+    var frame = document.getElementById("simulator");
+    var finished = false;
+
+    function finish(status, details) {
+      if (finished)
+        return;
+      finished = true;
+      document.body.dataset.result = status;
+      result.textContent = status + "\n" + details;
+    }
+
+    // First circuit: isolated 2N3904 B-E avalanche/noise fixture.
+    var circuit = [
+      "$ 1 0.00005 1 50 5 50 5e-11",
+      "t 240 208 336 208 0 1 0 0 200 2N3904",
+      "g 240 208 240 224 0 0",
+      "r 336 224 480 224 0 100000",
+      "418 480 224 480 176 0 1 40 5 0 0 0.5 beDrive"
+    ].join("\n");
+
+    // Second circuit: isolated B-C fixtures for all selectable data-sheet presets.
+    var bcCircuit = [
+      "$ 1 0.00005 1 50 5 50 5e-11",
+      "t 240 400 336 400 0 1 0 0 200 2N3904",
+      "g 240 400 240 416 0 0",
+      "r 336 384 480 384 0 1000000",
+      "418 480 384 480 336 0 1 40 70 0 0 0.5 bc3904",
+      "t 240 560 336 560 0 1 0 0 200 2N2222",
+      "g 240 560 240 576 0 0",
+      "r 336 544 480 544 0 1000000",
+      "418 480 544 480 496 0 1 40 70 0 0 0.5 bc2222",
+      "t 240 720 336 720 0 1 0 0 200 2N2222A",
+      "g 240 720 240 736 0 0",
+      "r 336 704 480 704 0 1000000",
+      "418 480 704 480 656 0 1 40 85 0 0 0.5 bc2222a",
+      "t 240 880 336 880 0 1 0 0 200 2N2222",
+      "g 240 880 240 896 0 0",
+      "r 336 896 480 896 0 100000",
+      "418 480 896 480 848 0 1 40 7 0 0 0.5 be2222"
+    ].join("\n");
+
+    function runBcTests(sim, highAverage, highRange) {
+      sim.setSimRunning(false);
+      sim.importCircuit(bcCircuit, false);
+      sim.setMaxTimeStep(1e-6);
+      sim.setExtVoltage("bc3904", 70);
+      sim.setExtVoltage("bc2222", 70);
+      sim.setExtVoltage("bc2222a", 85);
+      sim.setExtVoltage("be2222", 7);
+
+      var transistors = sim.getElements().filter(function (element) {
+        return element.getType() === "NTransistorElm" ||
+          element.getType() === "TransistorElm";
+      });
+      if (transistors.length !== 4)
+        throw new Error("expected four preset test transistors, got " + transistors.length);
+      var bc3904 = transistors[0];
+      var bc2222 = transistors[1];
+      var bc2222a = transistors[2];
+      var be2222 = transistors[3];
+      var info3904 = bc3904.getInfo();
+      var info2222 = bc2222.getInfo();
+      var info2222a = bc2222a.getInfo();
+      if (info3904[1].indexOf("2N3904") !== 0 ||
+          info2222[1].indexOf("2N2222") !== 0 ||
+          info2222[1].indexOf("2N2222A") === 0 ||
+          info2222a[1].indexOf("2N2222A") !== 0)
+        throw new Error("built-in transistor presets were not selected");
+      if (info3904[12].indexOf("60 V") < 0 ||
+          info2222[9].indexOf("5 V") < 0 || info2222[12].indexOf("60 V") < 0 ||
+          info2222a[9].indexOf("6 V") < 0 || info2222a[12].indexOf("75 V") < 0)
+        throw new Error("B-C breakdown presets are incomplete");
+
+      var bcStartTime = sim.getTime();
+
+      sim.ontimestep = function () {
+        try {
+          if (sim.getTime() - bcStartTime < .0001)
+            return;
+          sim.setSimRunning(false);
+          var bc3904Voltage = bc3904.getVoltage(1) - bc3904.getVoltage(0);
+          var bc2222Voltage = bc2222.getVoltage(1) - bc2222.getVoltage(0);
+          var bc2222aVoltage = bc2222a.getVoltage(1) - bc2222a.getVoltage(0);
+          var be2222Voltage = be2222.getVoltage(2) - be2222.getVoltage(0);
+          if (!(bc3904Voltage > 59.8 && bc3904Voltage < 60.2))
+            throw new Error("2N3904 B-C breakdown voltage: " + bc3904Voltage);
+          if (!(bc2222Voltage > 59.8 && bc2222Voltage < 60.2))
+            throw new Error("2N2222 B-C breakdown voltage: " + bc2222Voltage);
+          if (!(bc2222aVoltage > 74.8 && bc2222aVoltage < 75.2))
+            throw new Error("2N2222A B-C breakdown voltage: " + bc2222aVoltage);
+          if (!(be2222Voltage > 4.8 && be2222Voltage < 5.2))
+            throw new Error("2N2222 B-E breakdown voltage: " + be2222Voltage);
+
+          var exported = sim.exportCircuit();
+          if (exported.indexOf("2N3904") < 0 || exported.indexOf("2N2222") < 0 ||
+              exported.indexOf("2N2222A") < 0)
+            throw new Error("preset model names were not preserved in export");
+
+          finish("PASS", [
+            "selectable presets: 2N3904, 2N2222, and 2N2222A",
+            "noise below 6 V B-E breakdown: off",
+            "2N3904 B-E avalanche average: " + highAverage.toFixed(4) + " V",
+            "synthetic B-E avalanche-noise span: " + (highRange * 1000).toFixed(2) + " mV",
+            "2N3904 B-C avalanche: " + bc3904Voltage.toFixed(3) + " V",
+            "2N2222 B-C avalanche: " + bc2222Voltage.toFixed(3) + " V",
+            "2N2222A B-C avalanche: " + bc2222aVoltage.toFixed(3) + " V",
+            "2N2222 B-E avalanche: " + be2222Voltage.toFixed(3) + " V",
+            "preset export: preserved"
+          ].join("\n"));
+        } catch (error) {
+          sim.setSimRunning(false);
+          finish("FAIL", error.stack || String(error));
+        }
+      };
+      sim.setSimRunning(true);
+    }
+
+    frame.contentWindow.oncircuitjsloaded = function (sim) {
+      window.setTimeout(function () {
+        try {
+          sim.importCircuit(circuit, false);
+          // Keep the timestep near the preset's junction RC constants so
+          // trapezoidal capacitor ringing is not mistaken for noise.
+          sim.setMaxTimeStep(1e-6);
+          sim.setExtVoltage("beDrive", 5);
+
+          var transistors = sim.getElements().filter(function (element) {
+            return element.getType() === "NTransistorElm" ||
+              element.getType() === "TransistorElm";
+          });
+          if (transistors.length !== 1)
+            throw new Error("expected one B-E test transistor, got " + transistors.length);
+
+          var be3904 = transistors[0];
+          var info3904 = be3904.getInfo();
+          if (info3904[1].indexOf("2N3904") !== 0)
+            throw new Error("built-in transistor presets were not selected");
+          if (info3904[9].indexOf("6 V") < 0 || info3904[12].indexOf("60 V") < 0)
+            throw new Error("2N3904 breakdown preset is incomplete: " + info3904);
+
+          var lowMin = Infinity;
+          var lowMax = -Infinity;
+          var highMin = Infinity;
+          var highMax = -Infinity;
+          var highSum = 0;
+          var highCount = 0;
+          var switched = false;
+	      var startTime = sim.getTime();
+
+          sim.ontimestep = function () {
+            try {
+	      var time = sim.getTime() - startTime;
+              var reverseBE = be3904.getVoltage(2) - be3904.getVoltage(0);
+              if (time >= .00005 && time < .00015) {
+                lowMin = Math.min(lowMin, reverseBE);
+                lowMax = Math.max(lowMax, reverseBE);
+              }
+              if (!switched && time >= .0002) {
+                sim.setExtVoltage("beDrive", 8);
+                switched = true;
+              }
+              if (time >= .0003) {
+                highMin = Math.min(highMin, reverseBE);
+                highMax = Math.max(highMax, reverseBE);
+                highSum += reverseBE;
+                highCount++;
+              }
+              if (time < .001)
+                return;
+
+              sim.setSimRunning(false);
+              var lowRange = lowMax - lowMin;
+              var highRange = highMax - highMin;
+              var highAverage = highSum / highCount;
+              if (!(lowMin > 4.99 && lowMax < 5.01 && lowRange < 1e-4))
+                throw new Error("noise appeared below B-E breakdown: " + lowMin + " to " + lowMax);
+              if (!(highAverage > 5.95 && highAverage < 6.20))
+                throw new Error("unexpected B-E avalanche voltage: " + highAverage);
+              if (!(highRange > .005 && highRange < .10))
+                throw new Error("unexpected transistor avalanche-noise range: " + highRange);
+              // Re-import after the current timestep callback has returned;
+              // replacing a circuit from inside its own solver callback leaves
+              // the new circuit with the old step's zeroed voltage wrappers.
+              window.setTimeout(function () {
+                try {
+                  runBcTests(sim, highAverage, highRange);
+                } catch (error) {
+                  finish("FAIL", error.stack || String(error));
+                }
+              }, 0);
+            } catch (error) {
+              sim.setSimRunning(false);
+              finish("FAIL", error.stack || String(error));
+            }
+          };
+          sim.setSimRunning(true);
+        } catch (error) {
+          finish("FAIL", error.stack || String(error));
+        }
+      // CircuitJS loads its default example asynchronously after exposing the
+      // JavaScript API.  Wait for that startup import so it cannot overwrite
+      // this regression fixture on slower/faster browser permutations.
+      }, 1000);
+    };
+
+    window.setTimeout(function () {
+      if (!finished)
+        finish("FAIL", "browser test timed out");
+    }, 15000);
+  }());
+  </script>
+</body>
+</html>

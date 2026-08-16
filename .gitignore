@@ -61,6 +61,7 @@ Temporary Items
 # Gradle build output
 /build
 /site
+/.tools
 
 # Other stuff
 /tests
@@ -71,5 +72,11 @@ Temporary Items
 /tmp
 /.gradle
 *.tgz
+
+# Electron build output and dependencies
+/app/node_modules/
+/app/war/
+/app/dist/
+/release/
 
 /.apt_generated/

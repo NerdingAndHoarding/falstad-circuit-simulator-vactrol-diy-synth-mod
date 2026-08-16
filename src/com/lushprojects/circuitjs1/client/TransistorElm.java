@@ -1,5 +1,6 @@
 /*    
     Copyright (C) Paul Falstad and Iain Sharp
+    Modified 2026 by Nerding and Hoarding: reverse avalanche, snapback, and noise.
     
     This file is part of CircuitJS1.
 
@@ -83,6 +84,8 @@ class TransistorElm extends CircuitElm implements MouseWheelHandler {
 	void reset() {
 	    volts[0] = volts[1] = volts[2] = 0;
 	    lastvbc = lastvbe = curcount_c = curcount_e = curcount_b = 0;
+	    avalancheCurrentBE = avalancheCurrentBC = avalancheNoiseSample = 0;
+	    avalancheSnapbackStateBE = false;
 	    capVoltBE = capVoltBC = capCurBE = capCurBC = 0;
 	    geqBE = geqBC = ceqBE = ceqBC = 0;
 	    badIters = 0;
@@ -138,6 +141,9 @@ class TransistorElm extends CircuitElm implements MouseWheelHandler {
 	}
 
 	double ic, ie, ib, curcount_c, curcount_e, curcount_b;
+	double avalancheCurrentBE, avalancheCurrentBC;
+	double avalancheNoiseSample;
+	boolean avalancheSnapbackStateBE;
 
 	// Junction capacitance state (trapezoidal companion model)
 	double capVoltBE, capVoltBC;   // junction voltages from end of previous time step
@@ -298,6 +304,8 @@ class TransistorElm extends CircuitElm implements MouseWheelHandler {
 	}
 
 	void startIteration() {
+	    updateAvalancheSnapbackState();
+
 	    // Compute junction capacitance companion model for this time step.
 	    // Uses trapezoidal integration (same as CapacitorElm).
 	    // Total cap = depletion cap (CJE/CJC) + diffusion cap (TF*gm / TR*gm).
@@ -326,6 +334,35 @@ class TransistorElm extends CircuitElm implements MouseWheelHandler {
 		geqBC = 2 * cjc / sim.timeStep;
 		if (geqBC < 1e-20) { geqBC = ceqBC = capCurBC = 0; }
 		else ceqBC = -geqBC * capVoltBC - capCurBC;
+	    }
+	}
+
+	boolean hasBESnapbackModel() {
+	    return model.snapbackStrikeVoltageBE > 0 &&
+		    model.snapbackSustainVoltageBE > 0 &&
+		    model.snapbackHoldingCurrentBE > 0 &&
+		    model.snapbackOnResistanceBE > 0;
+	}
+
+	void updateAvalancheSnapbackState() {
+	    if (!hasBESnapbackModel()) {
+		avalancheSnapbackStateBE = false;
+		return;
+	    }
+
+	    int high = (pnp == 1) ? 2 : 0;
+	    int low = (pnp == 1) ? 0 : 2;
+	    double reverseVoltage = volts[high] - volts[low];
+	    double forwardBC = pnp * (volts[0] - volts[1]);
+	    if (avalancheSnapbackStateBE) {
+		// Like CircuitJS's DIAC and spark-gap models, release when the
+		// previous converged branch current can no longer sustain avalanche.
+		if (forwardBC <= .1 ||
+			Math.abs(avalancheCurrentBE) < model.snapbackHoldingCurrentBE)
+		    avalancheSnapbackStateBE = false;
+	    } else if (reverseVoltage >= model.snapbackStrikeVoltageBE -
+		    .5 * model.avalancheKneeVoltage && forwardBC > .2) {
+		avalancheSnapbackStateBE = true;
 	    }
 	}
 
@@ -519,6 +556,107 @@ class TransistorElm extends CircuitElm implements MouseWheelHandler {
 		sim.stampRightSide(nodes[0], -ceqBC);
 		sim.stampRightSide(nodes[1],  ceqBC);
 	    }
+
+	    // Reverse-junction avalanche is stamped inside the transistor.  The
+	    // synthetic noise is confined to the reverse B-E junction, matching the
+	    // usual transistor-zener noise connection without adding a NoiseElm.
+	    stampAvalancheBranches();
+	}
+
+	void stampAvalancheBranches() {
+	    avalancheCurrentBE = avalancheCurrentBC = 0;
+	    int beHigh = (pnp == 1) ? 2 : 0;
+	    int beLow  = (pnp == 1) ? 0 : 2;
+	    double reverseBE = volts[beHigh] - volts[beLow];
+	    double noiseVoltage = doDcAnalysis() ? 0 : avalancheNoiseSample;
+	    avalancheCurrentBE = stampBEAvalancheBranch(beHigh, beLow, reverseBE,
+		    noiseVoltage);
+
+	    int bcHigh = (pnp == 1) ? 1 : 0;
+	    int bcLow  = (pnp == 1) ? 0 : 1;
+	    double reverseBC = volts[bcHigh] - volts[bcLow];
+	    avalancheCurrentBC = stampAvalancheBranch(bcHigh, bcLow, reverseBC,
+		    model.breakdownVoltageBC, model.breakdownCurrentBC, 0);
+	}
+
+	double stampBEAvalancheBranch(int high, int low, double reverseVoltage,
+		double noiseVoltage) {
+	    if (!hasBESnapbackModel())
+		return stampAvalancheBranch(high, low, reverseVoltage,
+			model.breakdownVoltageBE, model.breakdownCurrentBE, noiseVoltage);
+
+	    double current;
+	    double conductance;
+	    if (avalancheSnapbackStateBE) {
+		current = BjtAvalancheModel.snapbackCurrent(reverseVoltage,
+			model.snapbackSustainVoltageBE, model.snapbackOnResistanceBE,
+			model.avalancheKneeVoltage);
+		conductance = BjtAvalancheModel.snapbackConductance(reverseVoltage,
+			model.snapbackSustainVoltageBE, model.snapbackOnResistanceBE,
+			model.avalancheKneeVoltage);
+	    } else {
+		// Keep the ordinary data-sheet B-E zener knee when B-C is not forward
+		// biased.  Once B-C is forward biased, however, this is the open-base
+		// reverse-C-E connection: feeding the ordinary IBV into the base would
+		// be multiplied by reverse gain and create a false stable clamp before
+		// the empirical snapback strike voltage.  Put that off-state knee just
+		// beyond strike; startIteration() changes state before it is reached.
+		double vbc = pnp * (volts[0] - volts[1]);
+		if (vbc <= .2) {
+		    current = BjtAvalancheModel.current(reverseVoltage,
+			    model.breakdownVoltageBE, model.breakdownCurrentBE,
+			    model.avalancheKneeVoltage);
+		    conductance = BjtAvalancheModel.conductance(reverseVoltage,
+			    model.breakdownVoltageBE, model.breakdownCurrentBE,
+			    model.avalancheKneeVoltage);
+		} else {
+		    double preSnapbackKnee = model.snapbackStrikeVoltageBE +
+			    5 * model.avalancheKneeVoltage;
+		    current = BjtAvalancheModel.preSnapbackCurrent(reverseVoltage,
+			    preSnapbackKnee, model.breakdownCurrentBE,
+			    model.avalancheKneeVoltage);
+		    conductance = BjtAvalancheModel.preSnapbackConductance(reverseVoltage,
+			    preSnapbackKnee, model.breakdownCurrentBE,
+			    model.avalancheKneeVoltage);
+		}
+	    }
+	    return stampLinearizedAvalancheBranch(high, low, reverseVoltage,
+		    current, conductance, model.breakdownVoltageBE, noiseVoltage);
+	}
+
+	double stampAvalancheBranch(int high, int low, double reverseVoltage,
+		double breakdownVoltage, double currentAtBreakdown, double noiseVoltage) {
+	    double current = BjtAvalancheModel.current(reverseVoltage,
+		    breakdownVoltage, currentAtBreakdown, model.avalancheKneeVoltage);
+	    double conductance = BjtAvalancheModel.conductance(reverseVoltage,
+		    breakdownVoltage, currentAtBreakdown, model.avalancheKneeVoltage);
+	    return stampLinearizedAvalancheBranch(high, low, reverseVoltage,
+		    current, conductance, breakdownVoltage, noiseVoltage);
+	}
+
+	double stampLinearizedAvalancheBranch(int high, int low,
+		double reverseVoltage, double current, double conductance,
+		double breakdownVoltage, double noiseVoltage) {
+	    double noiseCurrent = BjtAvalancheModel.noiseCurrent(reverseVoltage,
+		    breakdownVoltage, conductance, noiseVoltage);
+	    double totalCurrent = current + noiseCurrent;
+	    if (conductance > 0)
+		sim.stampConductance(nodes[high], nodes[low], conductance);
+	    double equivalentCurrent = current - conductance * reverseVoltage + noiseCurrent;
+	    if (equivalentCurrent != 0)
+		sim.stampCurrentSource(nodes[high], nodes[low], equivalentCurrent);
+	    addTerminalCurrent(high, totalCurrent);
+	    addTerminalCurrent(low, -totalCurrent);
+	    return totalCurrent;
+	}
+
+	void addTerminalCurrent(int terminal, double value) {
+	    if (terminal == 0)
+		ib += value;
+	    else if (terminal == 1)
+		ic += value;
+	    else
+		ie += value;
 	}
 	
 	@Override String getScopeText(int x) {
@@ -553,6 +691,19 @@ class TransistorElm extends CircuitElm implements MouseWheelHandler {
 	    arr[6] = "Vbc = " + getVoltageText(vbc);
 	    arr[7] = "Vce = " + getVoltageText(vce);
 	    arr[8] = "P = " + getUnitText(getPower(), "W");
+	    if (model.breakdownVoltageBE > 0) {
+		arr[9] = "B-E reverse breakdown = " + getVoltageText(model.breakdownVoltageBE);
+		arr[10] = "B-E avalanche I = " + getCurrentText(avalancheCurrentBE);
+		arr[11] = "avalanche noise peak = " + getVoltageText(model.avalancheNoiseVoltage);
+	    }
+	    if (model.breakdownVoltageBC > 0)
+		arr[12] = "B-C reverse breakdown = " + getVoltageText(model.breakdownVoltageBC);
+	    if (hasBESnapbackModel()) {
+		arr[13] = "B-E snapback = " + (avalancheSnapbackStateBE ? "conducting" : "off");
+		arr[14] = "snapback strike = " + getVoltageText(model.snapbackStrikeVoltageBE);
+		arr[15] = "snapback sustain = " + getVoltageText(model.snapbackSustainVoltageBE);
+		arr[16] = "snapback holding I = " + getCurrentText(model.snapbackHoldingCurrentBE);
+	    }
 /*
 	    if (model.junctionCapBE > 0 || model.junctionCapBC > 0 || model.transitTimeF > 0 || model.transitTimeR > 0) {
 		double cjeVal = calcJunctionCap(vbe*pnp, model.junctionCapBE, model.junctionPotBE, model.junctionExpBE);
@@ -670,6 +821,8 @@ class TransistorElm extends CircuitElm implements MouseWheelHandler {
 	    if (n == 3) {
 		model = models.get(ei.choice.getSelectedIndex());
 		modelName = model.name;
+		if (model.suggestedBeta > 0)
+		    beta = model.suggestedBeta;
 		setup();
 		ei.newDialog = true;
 		return;
@@ -735,6 +888,15 @@ class TransistorElm extends CircuitElm implements MouseWheelHandler {
 		ib += icapBC;
 		ic -= icapBC;
 	    }
+
+	    // Same uniform random source and once-per-timestep update strategy used
+	    // by VoltageElm/NoiseElm.  It is converted to current internally only
+	    // while the B-E junction is in reverse avalanche.
+	    if (!doDcAnalysis() && model.avalancheNoiseVoltage > 0)
+		avalancheNoiseSample = (app.random.nextDouble() * 2 - 1) *
+			model.avalancheNoiseVoltage;
+	    else
+		avalancheNoiseSample = 0;
 
 	    localSubIters = 0;
         }

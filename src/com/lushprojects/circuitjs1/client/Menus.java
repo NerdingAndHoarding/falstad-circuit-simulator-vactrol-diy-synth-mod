@@ -1,5 +1,6 @@
 /*    
     Copyright (C) Paul Falstad and Iain Sharp
+    Modified 2026 by Nerding and Hoarding: native vactrol registration.
     
     This file is part of CircuitJS1.
 
@@ -452,6 +453,7 @@ public class Menus {
 		"Add Current-Controlled Voltage Source (CCVS)", "CCVSElm",
 		"Add Current-Controlled Current Source (CCCS)", "CCCSElm",
 		"Add Optocoupler", "OptocouplerElm",
+		"Add Vactrol (LED/LDR)", "VactrolElm",
 		"Add Time Delay Relay", "TimeDelayRelayElm",
 		"Add LM317", "CustomCompositeElm:~LM317-v2",
 		"Add TL431", "CustomCompositeElm:~TL431",

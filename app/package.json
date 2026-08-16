@@ -1,20 +1,31 @@
 {
-  "name": "Circuit JS1",
-  "version": "0.0.1",
-  "description": "Interactive Circuit Simulator",
+  "name": "falstad-circuit-simulator-vactrol-diy-synth-mod",
+  "productName": "Falstad Circuit Simulator Vactrol DIY synth mod",
+  "version": "0.1.0-beta.1",
+  "description": "CircuitJS fork with native vactrols, expanded NPN reverse-avalanche and zener behavior, and one-minute audio export.",
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "package:win": "electron-packager . \"Falstad Circuit Simulator Vactrol DIY synth mod\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --prune=true"
   },
-  "repository": "https://github.com/sharpie7/circuitjs1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NerdingAndHoarding/falstad-circuit-simulator-vactrol-diy-synth-mod.git"
+  },
+  "homepage": "https://nerdingandhoarding.github.io/falstad-circuit-simulator-vactrol-diy-synth-mod/",
   "keywords": [
     "eda",
     "electronics",
     "circuits",
-    "education"
+    "education",
+    "vactrol",
+    "synthesizer",
+    "reverse-avalanche"
   ],
-  "author": "Iain Sharp, Paul Falstad",
+  "author": "Nerding and Hoarding; based on CircuitJS by Paul Falstad and Iain Sharp",
+  "license": "GPL-3.0-or-later",
   "devDependencies": {
-    "electron": ">=9.3.1"
+    "@electron/packager": "20.3.0",
+    "electron": "43.4.0"
   }
 }

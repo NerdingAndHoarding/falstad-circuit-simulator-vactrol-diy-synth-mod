@@ -1,0 +1,132 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>CircuitJS Reverse-Avalanche Oscillator Test</title>
+</head>
+<body data-result="RUNNING">
+  <pre id="result">Waiting for CircuitJS...</pre>
+  <iframe id="simulator" src="../site/circuitjs.html?running=false&hideSidebar=true" width="1000" height="700"></iframe>
+  <script>
+  (function () {
+    "use strict";
+
+    var result = document.getElementById("result");
+    var frame = document.getElementById("simulator");
+    var finished = false;
+
+    function finish(status, details) {
+      if (finished)
+        return;
+      finished = true;
+      document.body.dataset.result = status;
+      result.textContent = status + "\n" + details;
+    }
+
+    // Exact topology and values from the user's
+    // reverse-avalanch-oscillator_test CircuitJS XML file.
+    var circuit = [
+      '<cir f="1" ts="0.000005" ic="285.9303473255704" cb="50" pb="50" vr="5" mts="5e-11">',
+      '  <t x="272 336 336 336" f="1" pn="1" be="200" mo="2N2222A" vbe="0.5733327857432573" vbc="-5.999763137364379"/>',
+      '  <w x="336 320 336 272" f="0"/>',
+      '  <w x="336 272 224 272" f="0"/>',
+      '  <pc x="224 272 224 384" f="0" c="0.00001" iv="0.001" sr="0" mv="1" vd="6.573095923107636"/>',
+      '  <w x="224 384 336 384" f="0"/>',
+      '  <w x="336 384 336 352" f="0"/>',
+      '  <g x="336 464 336 496" f="0"/>',
+      '  <pt x="336 272 416 176" f="1" ma="10000" po="0.005" sl="Resistance"/>',
+      '  <w x="336 272 416 272" f="0"/>',
+      '  <w x="416 272 416 224" f="0"/>',
+      '  <r x="336 176 336 128" f="0" r="1000"/>',
+      '  <R x="336 128 336 80" f="16" wf="0" maxv="9"/>',
+      '  <w x="512 272 608 272" f="0"/>',
+      '  <r x="416 272 512 272" f="0" r="100000"/>',
+      '  <LED x="336 384 336 464" f="0" mo="default-led" cr="1" cg="0" cb="0" mbc="0.01"/>',
+      '</cir>'
+    ].join("\n");
+
+    frame.contentWindow.oncircuitjsloaded = function (sim) {
+      // Let CircuitJS finish its asynchronous default-circuit import first.
+      window.setTimeout(function () {
+        try {
+          sim.importCircuit(circuit, false);
+          sim.setMaxTimeStep(50e-6);
+
+          var elements = sim.getElements();
+          var transistor = elements.find(function (element) {
+            return element.getType() === "NTransistorElm" ||
+              element.getType() === "TransistorElm";
+          });
+          var capacitor = elements.find(function (element) {
+            return element.getType() === "PolarCapacitorElm";
+          });
+          var led = elements.find(function (element) {
+            return element.getType() === "LEDElm";
+          });
+          if (!transistor || !capacitor || !led)
+            throw new Error("saved oscillator elements were not imported");
+
+          var startTime = sim.getTime();
+          var previousState = transistor.getInfo()[13];
+          var transitions = 0;
+          var strikeTimes = [];
+          var minVoltage = Infinity;
+          var maxVoltage = -Infinity;
+          var peakLedCurrent = 0;
+
+          sim.ontimestep = function () {
+            try {
+              var elapsed = sim.getTime() - startTime;
+              var reverseEC = transistor.getVoltage(2) - transistor.getVoltage(1);
+              var state = transistor.getInfo()[13];
+              minVoltage = Math.min(minVoltage, reverseEC);
+              maxVoltage = Math.max(maxVoltage, reverseEC);
+              peakLedCurrent = Math.max(peakLedCurrent, Math.abs(led.getCurrent()));
+              if (state !== previousState) {
+                transitions++;
+                if (state && state.indexOf("conducting") >= 0)
+                  strikeTimes.push(elapsed);
+                previousState = state;
+              }
+
+              if (elapsed < 5 && transitions < 6)
+                return;
+              sim.setSimRunning(false);
+
+              if (transitions < 4)
+                throw new Error("snapback did not repeatedly trigger and release; transitions=" + transitions);
+              if (!(maxVoltage - minVoltage > .5))
+                throw new Error("capacitor did not show a relaxation swing: " + minVoltage + " to " + maxVoltage);
+              if (!(peakLedCurrent > .0001))
+                throw new Error("LED did not receive an avalanche pulse: " + peakLedCurrent);
+
+              var period = strikeTimes.length >= 2 ?
+                strikeTimes[strikeTimes.length - 1] - strikeTimes[strikeTimes.length - 2] : 0;
+              finish("PASS", [
+                "exact saved circuit: oscillating",
+                "snapback state transitions: " + transitions,
+                "reverse E-C range: " + minVoltage.toFixed(3) + " to " + maxVoltage.toFixed(3) + " V",
+                "LED peak current: " + (peakLedCurrent * 1000).toFixed(2) + " mA",
+                "last measured period: " + period.toFixed(4) + " s",
+                "model state: trigger and release both verified"
+              ].join("\n"));
+            } catch (error) {
+              sim.setSimRunning(false);
+              finish("FAIL", error.stack || String(error));
+            }
+          };
+          sim.setSimRunning(true);
+        } catch (error) {
+          finish("FAIL", error.stack || String(error));
+        }
+      }, 1000);
+    };
+
+    window.setTimeout(function () {
+      if (!finished)
+        finish("FAIL", "browser test timed out");
+    }, 30000);
+  }());
+  </script>
+</body>
+</html>

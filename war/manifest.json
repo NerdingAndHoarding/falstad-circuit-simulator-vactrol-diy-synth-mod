@@ -1,20 +1,20 @@
 {
-  "name": "CircuitJS1",
-  "short_name": "CircuitJS1",
-  "start_url": "/circuit/circuitjs.html",
+  "name": "Falstad Circuit Simulator Vactrol DIY synth mod",
+  "short_name": "Falstad Synth Mod",
+  "start_url": "./circuitjs.html",
   "display": "standalone",
   "background_color": "#000000",
   "theme_color": "#2196f3",
-  "description": "Circuit Simulator",
+  "description": "CircuitJS fork with vactrols, expanded NPN reverse avalanche, and one-minute audio export",
   "icons": [
     {
-      "src": "/circuit/icon512.png",
+      "src": "icon512.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "/circuit/icon1024.png",
-      "sizes": "128x128",
+      "src": "icon1024.png",
+      "sizes": "1024x1024",
       "type": "image/png"
     }
   ]

@@ -1,0 +1,142 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>CircuitJS Vactrol Browser Test</title>
+</head>
+<body data-result="RUNNING">
+  <pre id="result">Waiting for CircuitJS...</pre>
+  <iframe id="simulator" src="../site/circuitjs.html?running=false&hideSidebar=true" width="900" height="600"></iframe>
+  <script>
+  (function () {
+    "use strict";
+
+    var result = document.getElementById("result");
+    var frame = document.getElementById("simulator");
+    var finished = false;
+
+    function finish(status, details) {
+      if (finished)
+        return;
+      finished = true;
+      document.body.dataset.result = status;
+      result.textContent = status + "\n" + details;
+    }
+
+    function resistanceOf(element) {
+      var voltage = element.getVoltage(2) - element.getVoltage(3);
+      var current = element.getCurrent();
+      return Math.abs(voltage / current);
+    }
+
+    var circuit = [
+      "$ 1 0.00005 1 50 5 50 5e-11",
+      "418 200 128 200 96 0 1 40 5 0 0 0.5 drive",
+      "r 200 128 320 128 0 82",
+      "g 320 192 320 208 0 0",
+      "391 320 160 432 160 0 10000000 30000 0.8 1500 0.0025 0.008403422185645153 1e-7",
+      "418 560 128 560 96 0 1 40 5 0 0 0.5 sense",
+      "r 560 128 432 128 0 10000",
+      "g 432 192 432 208 0 0"
+    ].join("\n");
+
+    frame.contentWindow.oncircuitjsloaded = function (sim) {
+      // CircuitJS invokes this hook immediately before it applies the URL's
+      // running=false option.  Defer setup one task so our run request wins.
+      window.setTimeout(function () {
+        try {
+        sim.importCircuit(circuit, false);
+        sim.setMaxTimeStep(50e-6);
+        sim.setExtVoltage("drive", 5);
+        sim.setExtVoltage("sense", 5);
+
+        var elements = sim.getElements();
+        var vactrol = null;
+        for (var i = 0; i < elements.length; i++) {
+          if (elements[i].getType() === "VactrolElm")
+            vactrol = elements[i];
+        }
+        if (!vactrol)
+          throw new Error("VactrolElm was not created by the generated element factory");
+        if (vactrol.getPostCount() !== 4)
+          throw new Error("expected four terminals, got " + vactrol.getPostCount());
+
+        var exported = sim.exportCircuit();
+        if (exported.indexOf("<Vactrol ") < 0 && exported.indexOf("391 ") < 0)
+          throw new Error("export did not preserve the vactrol element");
+
+        // Re-import the simulator's native export and reacquire the JS wrapper.
+        // The initial import above already verifies the numeric text dump id.
+        sim.importCircuit(exported, false);
+        elements = sim.getElements();
+        vactrol = null;
+        for (i = 0; i < elements.length; i++) {
+          if (elements[i].getType() === "VactrolElm")
+            vactrol = elements[i];
+        }
+        if (!vactrol)
+          throw new Error("XML export/re-import lost VactrolElm");
+        sim.setExtVoltage("drive", 5);
+        sim.setExtVoltage("sense", 5);
+
+        var phase = "on";
+        var offStarted = 0;
+        var onResistance = 0;
+        var onVoltage = 0;
+	var startTime = sim.getTime();
+
+        sim.ontimestep = function () {
+          try {
+	    var time = sim.getTime() - startTime;
+            document.body.dataset.simTime = time;
+            if (phase === "on" && time >= .025) {
+              onResistance = resistanceOf(vactrol);
+              onVoltage = vactrol.getVoltage(2) - vactrol.getVoltage(3);
+              if (!(onResistance > 1400 && onResistance < 1800))
+                return finish("FAIL", "unexpected steady on resistance: " + onResistance + " ohm");
+              if (!(onVoltage > .55 && onVoltage < .80))
+                return finish("FAIL", "unexpected isolated output voltage: " + onVoltage + " V");
+              sim.setExtVoltage("drive", 0);
+              offStarted = time;
+              phase = "off";
+            } else if (phase === "off" && time >= offStarted + .035) {
+              var decayResistance = resistanceOf(vactrol);
+              if (!(decayResistance > 90000 && decayResistance < 115000))
+                return finish("FAIL", "35 ms decay resistance: " + decayResistance + " ohm");
+
+              var info = vactrol.getInfo();
+              if (!info || info[0].indexOf("vactrol") < 0 || info[3].indexOf("LDR R") < 0)
+                return finish("FAIL", "component information panel data is incomplete");
+
+              sim.setSimRunning(false);
+              finish("PASS", [
+                "factory type: " + vactrol.getType(),
+                "terminal count: " + vactrol.getPostCount(),
+                "steady resistance at approximately 40 mA: " + onResistance.toFixed(2) + " ohm",
+                "isolated output voltage: " + onVoltage.toFixed(4) + " V",
+                "resistance 35 ms after LED turn-off: " + decayResistance.toFixed(2) + " ohm",
+                "numeric text import and XML export/re-import: preserved"
+              ].join("\n"));
+            }
+          } catch (error) {
+            finish("FAIL", "timestep callback: " + (error.stack || String(error)));
+          }
+        };
+        sim.setSimRunning(true);
+        document.body.dataset.simRunning = sim.isRunning();
+        } catch (error) {
+          finish("FAIL", error.stack || String(error));
+        }
+	// Wait until CircuitJS's asynchronous default-example import has
+	// completed so it cannot replace this regression fixture.
+      }, 1000);
+    };
+
+    window.setTimeout(function () {
+      if (!finished)
+        finish("FAIL", "browser test timed out");
+    }, 10000);
+  }());
+  </script>
+</body>
+</html>

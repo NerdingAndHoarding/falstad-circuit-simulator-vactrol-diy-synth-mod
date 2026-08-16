@@ -1,4 +1,30 @@
-# CircuitJS1
+# Falstad Circuit Simulator Vactrol DIY synth mod
+
+An unofficial CircuitJS fork for DIY synthesizer experiments, maintained by **Nerding and Hoarding**.
+
+- [Live four-simulator showcase](https://nerdingandhoarding.github.io/falstad-circuit-simulator-vactrol-diy-synth-mod/)
+- [Windows beta downloads](https://github.com/NerdingAndHoarding/falstad-circuit-simulator-vactrol-diy-synth-mod/releases)
+- [Source and issue tracker](https://github.com/NerdingAndHoarding/falstad-circuit-simulator-vactrol-diy-synth-mod)
+
+## Additions in this fork
+
+- A native four-terminal **Vactrol (LED/LDR)** element written from scratch, with isolated LED/LDR terminals, a current-dependent resistance curve, asymmetric turn-on/turn-off response, and normal CircuitJS snap-grid terminals.
+- Expanded NPN BJT reverse-junction avalanche and zener-like behavior, including stateful open-base snapback and transistor-generated noise. Selectable 2N2222, 2N2222A, and 2N3904 presets are included.
+- **Audio Output** recording and WAV export from one second up to one minute (60 seconds).
+- Four interactive examples: reverse-avalanche oscillator, analog transistor noise generator, vactrol VCA, and vactrol VCF.
+- A reproducible, security-hardened Electron desktop wrapper and public Windows x64 beta package.
+
+The device models are useful engineering approximations for education and experimentation, not manufacturer SPICE models. Verify ratings and behavior with real components before building hardware.
+
+## License and attribution
+
+Fork modifications are Copyright © 2026 Nerding and Hoarding. This combined fork is distributed under **GNU GPL-3.0-or-later**, as permitted by CircuitJS1's upstream GPL-2.0-or-later license. Existing upstream copyright and license notices remain in place. See [LICENSING.md](LICENSING.md), [MODIFICATIONS.md](MODIFICATIONS.md), and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+This project is not an official Falstad release. It is based on [CircuitJS1](https://github.com/pfalstad/circuitjs1), originally written by Paul Falstad and adapted to JavaScript/GWT by Iain Sharp.
+
+---
+
+# Upstream CircuitJS1 documentation
 
 <p align="center">
   <img src="war/icon128.png" alt="CircuitJS1 logo" width="128" height="128">
