@@ -6,7 +6,8 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "package:win": "electron-packager . \"Falstad Circuit Simulator Vactrol DIY synth mod\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --prune=true"
+    "package:win": "electron-packager . \"Falstad Circuit Simulator Vactrol DIY synth mod\" --platform=win32 --arch=x64 --out=dist --overwrite --asar --prune=true",
+    "package:linux": "electron-packager . falstad-vactrol-synth-mod --platform=linux --arch=${ELECTRON_ARCH:-x64} --executable-name=falstad-vactrol-synth-mod --out=dist --overwrite --asar --prune=true"
   },
   "repository": {
     "type": "git",
