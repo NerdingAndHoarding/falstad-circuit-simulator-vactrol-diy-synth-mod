@@ -152,8 +152,10 @@ function createWindow() {
     }
   });
 
+  // webContents is already destroyed when 'closed' fires, so keep the id now
+  const webContentsId = mainWindow.webContents.id;
   windows.push(mainWindow);
-  startupCircuits.set(mainWindow.webContents.id, readStartupCircuit(fileToOpen));
+  startupCircuits.set(webContentsId, readStartupCircuit(fileToOpen));
 
   const query = new URLSearchParams(extraParams);
   let loadUrl = pathToFileURL(path.join(__dirname, 'war', 'circuitjs.html')).toString();
@@ -167,7 +169,7 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => {
-    startupCircuits.delete(mainWindow.webContents.id);
+    startupCircuits.delete(webContentsId);
     const index = windows.indexOf(mainWindow);
     if (index >= 0) windows.splice(index, 1);
   });
