@@ -27,6 +27,7 @@ public class Toolbar extends FlowPanel {
 
     public Toolbar() {
         // Set the overall style of the toolbar
+	addStyleName("cirjs-toolbar");
 	Style style = getElement().getStyle();
         style.setPadding(2, Style.Unit.PX);
         style.setBackgroundColor("#f8f8f8");

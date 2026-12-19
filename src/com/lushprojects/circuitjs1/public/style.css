@@ -125,3 +125,102 @@
 		width: 100% !important;
 	}
 }
+
+@media (prefers-color-scheme: dark) {
+	:root { color-scheme: dark; }
+	html, body { background: #121212 !important; }
+	body, table td, table th, label { color: #ddd; }
+	a { color: #6cb6ff; }
+
+	.gwt-MenuBar, .gwt-MenuBar-horizontal, .gwt-MenuBar-vertical,
+		.gwt-MenuBar-horizontal>table {
+		background: #252526 !important;
+		color: #ddd !important;
+		border-color: #3c3c3c !important;
+	}
+	.gwt-MenuItem { color: #ddd !important; }
+	.gwt-MenuItem-selected { background: #094771 !important; color: #fff !important; }
+	.gwt-MenuItem-disabled, .gwt-MenuItem-disabled * { color: #777 !important; }
+	.gwt-MenuItemSeparator .menuSeparatorInner { background: #555 !important; }
+	.gwt-MenuBar .subMenuIcon, .gwt-MenuBar .subMenuIcon-selected {
+		background-image: none !important;
+		background-color: transparent !important;
+		color: #bbb;
+		text-align: center;
+		vertical-align: middle;
+	}
+	.gwt-MenuBar .subMenuIcon img, .gwt-MenuBar .subMenuIcon-selected img {
+		display: none !important;
+	}
+	.gwt-MenuBar .subMenuIcon::after, .gwt-MenuBar .subMenuIcon-selected::after {
+		content: "\25B6";
+		font-size: 8px;
+	}
+	.gwt-MenuBar .subMenuIcon-selected {
+		background-color: #094771 !important;
+		color: #fff;
+	}
+
+	.gwt-PopupPanel, .gwt-DialogBox, .popupContent, .dialogContent,
+		td[class^="menuPopup"], td[class^="popup"], td[class^="dialog"] {
+		background: #252526 !important;
+		color: #ddd !important;
+		border-color: #444 !important;
+	}
+	.gwt-DialogBox .Caption {
+		background: #333 !important;
+		color: #eee !important;
+		border-color: #444 !important;
+	}
+
+	.gwt-TextBox, .gwt-TextArea, .gwt-PasswordTextBox, .gwt-ListBox,
+		select, textarea, input[type="text"], input[type="number"] {
+		background: #2a2a2a !important;
+		color: #ddd !important;
+		border: 1px solid #555 !important;
+	}
+	.gwt-Button, button {
+		background: #333 !important;
+		color: #ddd !important;
+		border: 1px solid #555 !important;
+	}
+	.gwt-Button:hover { background: #3d3d3d !important; }
+	.gwt-Button[disabled] { color: #777 !important; }
+	.gwt-Button.chbut-black { background: black !important; color: white !important; }
+	.gwt-Button.chbut-white { background: white !important; color: black !important; }
+	.gwt-Button.expand-but { background: gray !important; color: white !important; }
+	.gwt-Label-selected { border-top-color: #ddd; border-bottom-color: #ddd; }
+	.gwt-Label-1off { color: #888; }
+
+	.verticalPanel, div:has(> .verticalPanel),
+		.trigger+.triggerLabel+div {
+		background: #252526 !important;
+	}
+	.verticalPanel canvas {
+		filter: invert(1) hue-rotate(180deg);
+		mix-blend-mode: screen;
+	}
+
+	.cirjs-toolbar {
+		background: #252526 !important;
+		border-color: #3c3c3c !important;
+	}
+	.cirjs-toolbar .gwt-Label { color: #ddd !important; }
+	.cirjs-toolbar .gwt-Label:hover { color: #4fc3f7 !important; }
+	.cirjs-toolbar .gwt-Label[style*="230, 247, 255"] {
+		background: #094771 !important;
+		color: #4fc3f7 !important;
+	}
+	.palette-container {
+		background: #252526 !important;
+		border-color: #555 !important;
+	}
+	.palette-container .gwt-Label { color: #ddd !important; }
+	.palette-container .gwt-Label:hover { color: #4fc3f7 !important; }
+
+	.cirjs-subbar {
+		background: rgba(37, 37, 38, 0.9) !important;
+		border-bottom-color: #555 !important;
+	}
+	.cirjs-subbar .gwt-InlineLabel, .cirjs-subbar .gwt-Label { color: #ddd !important; }
+}

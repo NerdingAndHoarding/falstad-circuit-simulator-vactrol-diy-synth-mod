@@ -19,6 +19,7 @@ public class SubcircuitBar extends FlowPanel {
     private boolean hasContext;
 
     public SubcircuitBar() {
+	addStyleName("cirjs-subbar");
 	Style style = getElement().getStyle();
 	style.setProperty("background", "rgba(248,248,248,0.85)");
 	style.setPosition(Style.Position.ABSOLUTE);
